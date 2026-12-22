@@ -1,0 +1,8 @@
+/web/snake.wasm
+/web/wasm_exec.js
+/bin/
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
