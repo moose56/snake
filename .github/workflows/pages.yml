@@ -23,17 +23,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Job 1: fetch the release's web zip, check it, and upload it as the
+  # "github-pages" artifact for this run.
+  build:
     # Prereleases never go live (manual runs always deploy).
     if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name }}
     steps:
@@ -46,12 +43,25 @@ jobs:
             --pattern "snake-web-${TAG}.zip.sha256"
           (cd release && sha256sum -c "snake-web-${TAG}.zip.sha256")
           unzip -o "release/snake-web-${TAG}.zip" -d site
+          # Fail here, not in the deploy, if the zip was empty or unexpected.
+          test -f site/index.html || { echo "::error::index.html missing from snake-web-${TAG}.zip"; ls -la site; exit 1; }
 
-      - name: Upload site
+      - name: Upload site as the Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
           path: site
 
+  # Job 2: deploy the artifact uploaded by job 1 in this same run.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
