@@ -1,1 +1,58 @@
+name: Deploy GitHub Pages
+
+# Lives in the PUBLIC repo: moose56/snake/.github/workflows/pages.yml
+#
+# Deploys the browser app from a published release, so the live site
+# always matches a version users can download. Nothing is built here.
+on:
+  release:
+    types: [published]
+  # Manual redeploy or rollback: run it with an older tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to deploy, e.g. v1.4.0
+        required: true
+
+permissions:
+  contents: read
+
+# One deployment at a time; never cancel one part-way through.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Prereleases never go live (manual runs always deploy).
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - name: Download and verify browser app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release \
+            --pattern "snake-web-${TAG}.zip" \
+            --pattern "snake-web-${TAG}.zip.sha256"
+          (cd release && sha256sum -c "snake-web-${TAG}.zip.sha256")
+          unzip -o "release/snake-web-${TAG}.zip" -d site
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
 
